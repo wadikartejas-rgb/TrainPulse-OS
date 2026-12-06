@@ -86,7 +86,7 @@ Push the repository to GitHub and import it into Vercel as a single project:
 - **Framework Preset:** Other
 - **Build and routing:** handled by the root `vercel.json`
 
-The Vercel configuration builds `Frontend` as a static Vite site, routes `/api/*` to the FastAPI function in `Backend/app/main.py`, and sends other unmatched paths to the frontend SPA entrypoint. The frontend uses same-origin `/api/...` requests in production when `VITE_API_BASE_URL` is unset.
+The root `vercel.json` uses the modern `buildCommand` and `outputDirectory` settings to build `Frontend` into `Frontend/dist`. Vercel's native Python runtime exposes `api/index.py`, which imports the FastAPI app from `Backend/app/main.py`; `/api/*` requests are rewritten to that function and other paths fall back to the frontend `index.html`. The root `requirements.txt` includes the backend dependencies. The frontend uses same-origin `/api/...` requests in production when `VITE_API_BASE_URL` is unset.
 
 Configure these Vercel environment variables:
 
