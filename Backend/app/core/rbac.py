@@ -1,5 +1,6 @@
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.security import decode_access_token
@@ -180,10 +181,25 @@ def get_current_principal(
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise unauthorized
     try:
-        user_id = decode_access_token(credentials.credentials)
+        claims = decode_access_token(credentials.credentials)
     except ValueError:
         raise unauthorized
-    user = db.get(User, user_id)
+    user_id = claims.get("user_id")
+    if not isinstance(user_id, int):
+        raise unauthorized
+    email = claims.get("email")
+    if isinstance(email, str):
+        user = db.query(User).filter(func.lower(User.email) == email.lower()).first()
+        if user is not None and any(
+            claims.get(field) != getattr(user, user_field)
+            for field, user_field in (
+                ("designation", "designation"),
+                ("full_name", "full_name"),
+            )
+        ):
+            raise unauthorized
+    else:
+        user = db.get(User, user_id)
     if user is None or user.status != "active":
         raise unauthorized
     return principal_for_user(user)

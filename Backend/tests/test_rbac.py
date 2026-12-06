@@ -4,8 +4,10 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
 from starlette.requests import Request
 
 from app.core.rbac import (
@@ -17,7 +19,7 @@ from app.core.rbac import (
     scoped_batches,
     scoped_trainer_ids,
 )
-from app.core.security import hash_password, issue_access_token
+from app.core.security import decode_access_token, hash_password, issue_access_token
 from app.database import Base
 from app.models import Batch, Task, Trainer, User, WorkspaceNote
 from app.services.excel_generator import build_document_workbook
@@ -396,7 +398,7 @@ class RBACTests(unittest.TestCase):
 
     def test_token_resolves_role_from_active_database_user(self):
         user = self.make_user("Trainer")
-        token = issue_access_token(user.id)
+        token = issue_access_token(user.id, user.email, user.designation, user.full_name)
         principal = get_current_principal(
             HTTPAuthorizationCredentials(scheme="Bearer", credentials=token),
             self.db,
@@ -409,6 +411,69 @@ class RBACTests(unittest.TestCase):
                 self.db,
             )
         self.assertEqual(error.exception.status_code, 401)
+
+    def test_token_identity_matches_user_when_sqlite_id_differs(self):
+        user = self.make_user("Trainer", email="trainer@example.test")
+        token = issue_access_token(
+            user.id + 100, user.email, user.designation, user.full_name
+        )
+
+        principal = get_current_principal(
+            HTTPAuthorizationCredentials(scheme="Bearer", credentials=token),
+            self.db,
+        )
+
+        self.assertEqual(principal["email"], user.email)
+        self.assertEqual(principal["role"], user.designation)
+        self.assertEqual(
+            decode_access_token(token)["full_name"],
+            user.full_name,
+        )
+
+    def test_cold_start_seeds_demo_users_before_login_and_authenticated_requests(self):
+        from app import database, main, seed
+        from app.main import app
+
+        engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+        try:
+            with (
+                patch.object(database, "engine", engine),
+                patch.object(database, "SessionLocal", session_factory),
+                patch.object(main, "engine", engine),
+                patch.object(seed, "engine", engine),
+                patch.object(seed, "SessionLocal", session_factory),
+                patch.object(
+                    main,
+                    "initialize_database",
+                    wraps=main.initialize_database,
+                ) as initialize_database,
+            ):
+                with TestClient(app) as client:
+                    login_response = client.post(
+                        "/api/auth/demo-login",
+                        json={"role": "CEO"},
+                    )
+                    self.assertEqual(login_response.status_code, 200)
+                    token = login_response.json()["access_token"]
+
+                    current_response = client.get(
+                        "/api/auth/me",
+                        headers={"Authorization": f"Bearer {token}"},
+                    )
+
+                self.assertEqual(current_response.status_code, 200)
+                self.assertEqual(
+                    current_response.json()["email"],
+                    DEMO_ROLES["CEO"]["email"],
+                )
+                self.assertEqual(initialize_database.call_count, 3)
+        finally:
+            engine.dispose()
 
     def test_department_scope_resolves_only_assigned_trainers(self):
         self.db.add_all([

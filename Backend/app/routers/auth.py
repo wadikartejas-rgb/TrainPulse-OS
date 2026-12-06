@@ -60,7 +60,9 @@ class AccessDecision(BaseModel):
 
 def _session_response(user: User, demo: bool = False) -> dict:
     return {
-        "access_token": issue_access_token(user.id),
+        "access_token": issue_access_token(
+            user.id, user.email, user.designation, user.full_name
+        ),
         "token_type": "bearer",
         "expires_in": 8 * 60 * 60,
         "principal": principal_for_user(user),

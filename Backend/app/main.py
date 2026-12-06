@@ -1,8 +1,9 @@
 import os
 import sys
+from threading import Lock
 from pathlib import Path
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 
@@ -10,7 +11,7 @@ BACKEND_DIR = str(Path(__file__).resolve().parents[1])
 if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
-from app.database import Base, engine
+from app.database import engine, init_db
 from app.seed import seed_database, seed_demo_accounts
 from app.core.rbac import authorize_request
 from app.routers import (
@@ -36,6 +37,7 @@ app = FastAPI(
     description="Unified BPO Training & Ops Intelligence with role-scoped workspaces, HR handover, analytics, and AI Excel reporting.",
     version="1.0.0"
 )
+_database_initialization_lock = Lock()
 
 app.add_middleware(
     CORSMiddleware,
@@ -44,15 +46,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-@app.on_event("startup")
-def startup():
-    Base.metadata.create_all(bind=engine)
-    migrate_user_admin_column()
-    migrate_work_allocation_columns()
-    seed_database()
-    seed_demo_accounts()
-
 
 def migrate_work_allocation_columns():
     if "tasks" not in inspect(engine).get_table_names():
@@ -80,6 +73,27 @@ def migrate_user_admin_column():
             connection.execute(text(
                 "ALTER TABLE users ADD COLUMN is_admin BOOLEAN NOT NULL DEFAULT FALSE"
             ))
+
+
+def initialize_database():
+    with _database_initialization_lock:
+        init_db()
+        migrate_user_admin_column()
+        migrate_work_allocation_columns()
+        seed_database()
+        seed_demo_accounts()
+
+
+@app.on_event("startup")
+def startup():
+    initialize_database()
+
+
+@app.middleware("http")
+async def initialize_database_for_request(request: Request, call_next):
+    initialize_database()
+    return await call_next(request)
+
 
 @app.get("/")
 def root():

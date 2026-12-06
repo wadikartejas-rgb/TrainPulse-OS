@@ -92,7 +92,7 @@ Configure these Vercel environment variables:
 
 | Variable | Value |
 | --- | --- |
-| `RBAC_TOKEN_SECRET` | A long, random, private secret |
+| `JWT_SECRET` | A long, random, private secret shared across all instances (`RBAC_TOKEN_SECRET` is also accepted as a legacy alias) |
 | `OPENAI_API_KEY` | Optional; enables OpenAI-powered report intent extraction and summaries |
 | `DATABASE_URL` | Optional; defaults to `/tmp/omnitrain.db` on Vercel |
 | `VITE_API_BASE_URL` | Leave unset for the single-domain deployment; set only when the API is hosted at a different origin |
@@ -102,7 +102,8 @@ Vercel sets `VERCEL` automatically. The backend uses it to place its default SQL
 ## Production considerations
 
 - SQLite is the local default. On Vercel, `/tmp` is writable but ephemeral and local to a serverless instance; data may disappear after a cold start and is not shared across instances. Use a managed shared database before relying on persistent or multi-instance production data.
-- Set a stable `RBAC_TOKEN_SECRET` in Vercel. Without it, a process-local random key is used and tokens will not survive restarts.
+- Set a stable, private `JWT_SECRET` in Vercel. If neither it nor `RBAC_TOKEN_SECRET` is set, the backend uses a deterministic built-in fallback; do not rely on that fallback for production security.
+- The API initializes its schema and idempotently seeds demo accounts on startup and before requests, including when a serverless instance starts with an empty `/tmp` database.
 - Public demo-role login is intended for evaluation, not as a substitute for production identity management.
 - Outlook, Teams, and Canva integrations are mock connectors. Production use requires provider app registration, OAuth consent, secure token storage, and API permissions.
 - The application currently performs additive startup schema setup rather than a full migration workflow. Use managed, versioned database migrations for production schema changes.
