@@ -1,8 +1,15 @@
 import os
+import sys
+from pathlib import Path
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
+
+BACKEND_DIR = str(Path(__file__).resolve().parents[1])
+if BACKEND_DIR not in sys.path:
+    sys.path.insert(0, BACKEND_DIR)
+
 from app.database import Base, engine
 from app.seed import seed_database, seed_demo_accounts
 from app.core.rbac import authorize_request

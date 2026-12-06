@@ -78,51 +78,31 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. To use another API URL, set `VITE_API_BASE_URL` in a local `Frontend/.env` file. `Frontend/.env.example` is a template and should not contain secrets.
 
-## Deploy
+## Deploy on one Vercel domain
 
-Push the repository to GitHub, then connect it to Render and Vercel. Set the following values in each host's project settings; do not commit real environment files or secrets.
+Push the repository to GitHub and import it into Vercel as a single project:
 
-### Render — FastAPI backend
+- **Root Directory:** repository root (`.`)
+- **Framework Preset:** Other
+- **Build and routing:** handled by the root `vercel.json`
 
-Create a **Web Service** from the GitHub repository:
+The Vercel configuration builds `Frontend` as a static Vite site, routes `/api/*` to the FastAPI function in `Backend/app/main.py`, and sends other unmatched paths to the frontend SPA entrypoint. The frontend uses same-origin `/api/...` requests in production when `VITE_API_BASE_URL` is unset.
 
-- **Root Directory:** `Backend`
-- **Runtime:** Python
-- **Build Command:** `pip install -r requirements.txt`
-- **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-
-Set these backend environment variables:
+Configure these Vercel environment variables:
 
 | Variable | Value |
 | --- | --- |
-| `FRONTEND_URL` | The deployed Vercel origin, for example `https://your-app.vercel.app` (no trailing slash) |
 | `RBAC_TOKEN_SECRET` | A long, random, private secret |
-| `OPENAI_API_KEY` | Optional; required for OpenAI-powered report intent extraction |
-| `DATABASE_URL` | Optional; defaults to a SQLite file under `Backend/` |
+| `OPENAI_API_KEY` | Optional; enables OpenAI-powered report intent extraction and summaries |
+| `DATABASE_URL` | Optional; defaults to `/tmp/omnitrain.db` on Vercel |
+| `VITE_API_BASE_URL` | Leave unset for the single-domain deployment; set only when the API is hosted at a different origin |
 
-The CORS fallback is `*` when `FRONTEND_URL` is unset. Set the exact Vercel origin in production. The API uses bearer tokens rather than cross-site cookies.
-
-### Vercel — React frontend
-
-Import the same GitHub repository as a Vercel project:
-
-- **Root Directory:** `Frontend`
-- **Framework Preset:** Vite
-- **Build Command:** `npm run build`
-- **Output Directory:** `dist`
-
-Set the frontend build environment variable:
-
-| Variable | Value |
-| --- | --- |
-| `VITE_API_BASE_URL` | The deployed Render service origin, for example `https://your-api.onrender.com` (no trailing slash) |
-
-Redeploy after changing environment variables. If using a Vercel preview or custom domain, set `FRONTEND_URL` to that exact origin on Render.
+Vercel sets `VERCEL` automatically. The backend uses it to place its default SQLite file and generated reports under `/tmp`, which is writable in serverless functions. The API uses bearer tokens; same-origin requests do not require CORS. `FRONTEND_URL` can still be set to an explicit origin if the frontend is later hosted separately.
 
 ## Production considerations
 
-- SQLite is the local default. Render's local filesystem may be ephemeral; use a persistent disk for SQLite or configure a managed database before relying on stored data in production.
-- Set a stable `RBAC_TOKEN_SECRET` in Render. Without it, a process-local random key is used and tokens will not survive restarts.
+- SQLite is the local default. On Vercel, `/tmp` is writable but ephemeral and local to a serverless instance; data may disappear after a cold start and is not shared across instances. Use a managed shared database before relying on persistent or multi-instance production data.
+- Set a stable `RBAC_TOKEN_SECRET` in Vercel. Without it, a process-local random key is used and tokens will not survive restarts.
 - Public demo-role login is intended for evaluation, not as a substitute for production identity management.
 - Outlook, Teams, and Canva integrations are mock connectors. Production use requires provider app registration, OAuth consent, secure token storage, and API permissions.
 - The application currently performs additive startup schema setup rather than a full migration workflow. Use managed, versioned database migrations for production schema changes.
