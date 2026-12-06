@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Backend environments and local data
+/Backend/venv/
+/Backend/.venv/
+/Backend/*.db
+/Backend/generated_reports/*.xlsx
+
+# Frontend dependencies and builds
+/Frontend/node_modules/
+/Frontend/dist/
+
+# Local environment variables (keep example templates)
+.env
+.env.*
+!.env.example
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
